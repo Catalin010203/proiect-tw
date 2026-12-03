@@ -152,12 +152,7 @@
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold" style="color: var(--navy);">Room / Location <span class="text-danger">*</span></label>
                                 <select class="form-select" id="event-room" required>
-                                    <option value="" selected disabled>Select a room...</option>
-                                    <option value="Main Auditorium">Aula Magna</option>
-                                    <option value="Tech Hub">Tech Hub</option>
-                                    <option value="Science Building - Room 101">AIM</option>
-                                    <option value="Library Conference Room">Library Conference Room</option>
-                                    <option value="Online (Zoom)">Online (Zoom)</option>
+                                    <option value="" selected disabled>Select a date and time first...</option>
                                 </select>
                             </div>
                         </div>
@@ -204,19 +199,151 @@
             }
         }
 
-        document.getElementById('createEventForm').addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const startTime = document.getElementById('event-start-time').value;
-            const endTime = document.getElementById('event-end-time').value;
 
-            if (startTime && endTime && startTime >= endTime) {
+        const API_BASE_URL = 'http://localhost:8080';
+
+        const eventForm = document.getElementById('createEventForm');
+        const dateInput = document.getElementById('event-date');
+        const startInput = document.getElementById('event-start-time');
+        const endInput = document.getElementById('event-end-time');
+        const roomSelect = document.getElementById('event-room');
+
+        function resetRoomOptions(message) {
+            roomSelect.replaceChildren(new Option(message, '', true, true));
+            roomSelect.options[0].disabled = true;
+        }
+
+        async function loadAvailableRooms() {
+            const date = dateInput.value;
+            const startTime = startInput.value;
+            const endTime = endInput.value;
+
+            if (!date || !startTime || !endTime) {
+                resetRoomOptions('Select a date and both times first...');
+                return;
+            }
+
+            if (startTime >= endTime) {
+                resetRoomOptions('End time must be after start time.');
+                return;
+            }
+
+            const startDate = `${date}T${startTime}:00`;
+            const endDate = `${date}T${endTime}:00`;
+
+            const params = new URLSearchParams({ startDate, endDate });
+            resetRoomOptions('Loading available rooms...');
+            roomSelect.disabled = true;
+
+            try {
+                const response = await fetch(
+                    `${API_BASE_URL}/api/rooms/available?${params}`,
+                    { credentials: 'include' }
+                );
+
+                if (!response.ok) {
+                    throw new Error(`Could not load rooms (${response.status}).`);
+                }
+
+                const rooms = await response.json();
+
+                resetRoomOptions(
+                    rooms.length ? 'Select an available room...' : 'No rooms available'
+                );
+
+                rooms.forEach(room => {
+                    const label = room.building
+                        ? `${room.name} — ${room.building}`
+                        : room.name;
+
+                    roomSelect.add(new Option(label, room.id));
+                });
+            } catch (error) {
+                console.error(error);
+                resetRoomOptions('Could not load rooms. Check that you are logged in.');
+            } finally {
+                roomSelect.disabled = false;
+            }
+        }
+
+        dateInput.addEventListener('change', loadAvailableRooms);
+        startInput.addEventListener('change', loadAvailableRooms);
+        endInput.addEventListener('change', loadAvailableRooms);
+
+        async function getCsrfToken() {
+            const response = await fetch(`${API_BASE_URL}/api/auth/csrf`, {
+                credentials: 'include'
+            });
+
+            if (!response.ok) {
+                throw new Error('Could not get the CSRF token.');
+            }
+
+            const csrfCookie = document.cookie
+                .split('; ')
+                .find(cookie => cookie.startsWith('XSRF-TOKEN='));
+
+            if (!csrfCookie) {
+                throw new Error('CSRF cookie is missing. Refresh the page and try again.');
+            }
+
+            return decodeURIComponent(csrfCookie.substring('XSRF-TOKEN='.length));
+        }
+
+        eventForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+
+            if (startInput.value >= endInput.value) {
                 alert('End Time must be after Start Time.');
                 return;
             }
 
-            alert('Event sent for approval!');
-            this.reset();
+            const submitButton = eventForm.querySelector('button[type="submit"]');
+            submitButton.disabled = true;
+
+            try {
+                const csrfToken = await getCsrfToken();
+
+                const payload = {
+                    title: document.getElementById('event-title').value.trim(),
+                    description: document.getElementById('event-description').value.trim(),
+                    startDate: `${dateInput.value}T${startInput.value}:00`,
+                    endDate: `${dateInput.value}T${endInput.value}:00`,
+                    roomId: Number(roomSelect.value)
+                };
+
+                const response = await fetch(`${API_BASE_URL}/api/events`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-XSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    let message = `Event could not be created (${response.status}).`;
+
+                    try {
+                        const errorBody = await response.json();
+                        message = errorBody.detail || errorBody.error || errorBody.message || message;
+                    } catch {
+                        // Păstrăm mesajul implicit dacă serverul nu trimite JSON.
+                    }
+
+                    throw new Error(message);
+                }
+
+                alert('Event sent to the admin for approval.');
+                eventForm.reset();
+                resetRoomOptions('Select a date and both times first...');
+            } catch (error) {
+                console.error(error);
+                alert(error.message);
+            } finally {
+                submitButton.disabled = false;
+            }
         });
     </script>
 </body>
