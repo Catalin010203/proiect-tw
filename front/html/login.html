@@ -177,8 +177,42 @@
             errorEl.style.display = 'none';
         }
 
+        const API_BASE_URL = 'http://localhost:8080';
+        function readCookie(name) {
+            const cookie = document.cookie
+                .split('; ')
+                .find(item => item.startsWith(name + '='));
+
+            return cookie
+                ? decodeURIComponent(cookie.substring(name.length + 1))
+                : null;
+        }
+
+        async function getCsrfToken() {
+            const response = await fetch(`${API_BASE_URL}/api/auth/csrf`, {
+                method: 'GET',
+                credentials: 'include'
+            });
+
+            if (!response.ok) {
+                throw new Error("Nu am putut obtine token de securitate.")
+            }
+
+            const token = readCookie('XSRF-TOKEN');
+
+            if(!token){
+                throw new Error('Lipseste token CSRF. Verifica configuratia backend.')
+            }
+
+            return token;
+        }
+
+        async function getErrorMessage(response) {
+            const body = await response.json().catch(() => ({}));
+            return body.error || body.detail || body.message || `Cererea a esuat (${response.status})`;
+        }
         // LOGIN
-        document.getElementById('loginForm').addEventListener('submit', function(e) {
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             let valid = true;
 
@@ -193,18 +227,37 @@
                 valid = false;
             }
 
-            if (password.length === 0) {
-                showError('login-password', 'login-password-error', 'Parola este obligatorie.');
+            if (password.length < 6) {
+                showError('login-password', 'login-password-error', 'Parola trebuie sa aiba minim 6 caractere.');
                 valid = false;
             }
 
             if (valid) {
-                alert('Login valid! (aici vei conecta backend-ul)');
+                try {
+                    const csrfToken = await getCsrfToken();
+
+                    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken
+                        },
+                        body: JSON.stringify({email, password})
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(await getErrorMessage(response));
+                    }
+                    window.location.href = 'dashboard.html';
+                } catch (error) {
+                    alert(error.message);
+                }
             }
         });
 
+
         // REGISTER
-        document.getElementById('registerForm').addEventListener('submit', function(e) {
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             let valid = true;
 
@@ -252,7 +305,33 @@
             }
 
             if (valid) {
-                alert('Cont creat cu succes! (aici vei conecta backend-ul)');
+                try {
+                    const csrfToken = await getCsrfToken();
+
+                    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-XSRF-TOKEN': csrfToken
+                        },
+                        body: JSON.stringify({
+                            firstName,
+                            lastName,
+                            email,
+                            password
+                        })
+                    });
+
+                    if(!response.ok) {
+                        throw new Error(await getErrorMessage(response));
+                    }
+                    const result = await response.json();
+                    alert(result.message || 'Contul a fost creat cu succes.');
+                    switchTab('login');
+                } catch (error) {
+                    alert(error.message);
+                }
             }
         });
 
