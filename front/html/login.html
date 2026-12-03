@@ -26,6 +26,7 @@
                 <div class="auth-tab" id="tab-register" onclick="switchTab('register')">Register</div>
             </div>
 
+            <!-- LOGIN -->
             <div id="login-form">
                 <h3 class="serif-font mb-1">Welcome back!</h3>
                 <p class="text-muted mb-4" style="font-size: 0.9rem;">Log in to your account</p>
@@ -61,18 +62,29 @@
                 </form>
             </div>
 
+            <!-- REGISTER -->
             <div id="register-form">
                 <h3 class="serif-font mb-1">Create an account</h3>
                 <p class="text-muted mb-4" style="font-size: 0.9rem;">Join our academic community</p>
                 
                 <form id="registerForm" novalidate>
-                    <div class="mb-3">
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="far fa-user text-muted"></i></span>
-                            <input type="text" id="register-name" class="form-control with-icon" placeholder="Full Name" required>
+                    <div class="row mb-3">
+                        <div class="col-6">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="far fa-user text-muted"></i></span>
+                                <input type="text" id="register-first-name" class="form-control with-icon" placeholder="First Name" required>
+                            </div>
+                            <small class="error-msg" id="register-first-name-error"></small>
                         </div>
-                        <small class="error-msg" id="register-name-error"></small>
+                        <div class="col-6">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="far fa-user text-muted"></i></span>
+                                <input type="text" id="register-last-name" class="form-control with-icon" placeholder="Last Name" required>
+                            </div>
+                            <small class="error-msg" id="register-last-name-error"></small>
+                        </div>
                     </div>
+
                     <div class="mb-3">
                         <div class="input-group">
                             <span class="input-group-text"><i class="far fa-envelope text-muted"></i></span>
@@ -104,6 +116,7 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     
     <script>
+        // switch tabs
         function switchTab(tab) {
             const loginForm = document.getElementById('login-form');
             const registerForm = document.getElementById('register-form');
@@ -123,6 +136,7 @@
             }
         }
 
+        // Afișare/ascundere parolă
         document.querySelectorAll('.toggle-password').forEach(function(toggle) {
             toggle.addEventListener('click', function() {
                 const targetId = this.getAttribute('data-target');
@@ -141,6 +155,7 @@
             });
         });
 
+        // Validare
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         const specialCharRegex = /[!@#$%^&*(),.?":{}|<>_\-+=\[\]\\\/;'`~]/;
         const uppercaseRegex = /[A-Z]/;
@@ -162,7 +177,42 @@
             errorEl.style.display = 'none';
         }
 
-        document.getElementById('loginForm').addEventListener('submit', function(e) {
+        const API_BASE_URL = 'http://localhost:8080';
+        function readCookie(name) {
+            const cookie = document.cookie
+                .split('; ')
+                .find(item => item.startsWith(name + '='));
+
+            return cookie
+                ? decodeURIComponent(cookie.substring(name.length + 1))
+                : null;
+        }
+
+        async function getCsrfToken() {
+            const response = await fetch(`${API_BASE_URL}/api/auth/csrf`, {
+                method: 'GET',
+                credentials: 'include'
+            });
+
+            if (!response.ok) {
+                throw new Error("Nu am putut obtine token de securitate.")
+            }
+
+            const token = readCookie('XSRF-TOKEN');
+
+            if(!token){
+                throw new Error('Lipseste token CSRF. Verifica configuratia backend.')
+            }
+
+            return token;
+        }
+
+        async function getErrorMessage(response) {
+            const body = await response.json().catch(() => ({}));
+            return body.error || body.detail || body.message || `Cererea a esuat (${response.status})`;
+        }
+        // LOGIN
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             let valid = true;
 
@@ -177,38 +227,69 @@
                 valid = false;
             }
 
-            if (password.length === 0) {
-                showError('login-password', 'login-password-error', 'Parola este obligatorie.');
+            if (password.length < 6) {
+                showError('login-password', 'login-password-error', 'Parola trebuie sa aiba minim 6 caractere.');
                 valid = false;
             }
 
             if (valid) {
-                alert('Login valid! (aici vei conecta backend-ul)');
+                try {
+                    const csrfToken = await getCsrfToken();
+
+                    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken
+                        },
+                        body: JSON.stringify({email, password})
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(await getErrorMessage(response));
+                    }
+                    window.location.href = 'dashboard.html';
+                } catch (error) {
+                    alert(error.message);
+                }
             }
         });
 
-        document.getElementById('registerForm').addEventListener('submit', function(e) {
+
+        // REGISTER
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             let valid = true;
 
-            const name = document.getElementById('register-name').value.trim();
+            const firstName = document.getElementById('register-first-name').value.trim();
+            const lastName = document.getElementById('register-last-name').value.trim();
             const email = document.getElementById('register-email').value.trim();
             const password = document.getElementById('register-password').value;
 
-            clearError('register-name', 'register-name-error');
+            clearError('register-first-name', 'register-first-name-error');
+            clearError('register-last-name', 'register-last-name-error');
             clearError('register-email', 'register-email-error');
             clearError('register-password', 'register-password-error');
 
-            if (name.length < 2) {
-                showError('register-name', 'register-name-error', 'Introdu numele complet (minim 2 caractere).');
+            // Validare First Name
+            if (firstName.length < 2) {
+                showError('register-first-name', 'register-first-name-error', 'Prenumele trebuie să aibă minim 2 caractere.');
                 valid = false;
             }
 
+            // Validare Last Name
+            if (lastName.length < 2) {
+                showError('register-last-name', 'register-last-name-error', 'Numele trebuie să aibă minim 2 caractere.');
+                valid = false;
+            }
+
+            // Validare Email
             if (!emailRegex.test(email)) {
                 showError('register-email', 'register-email-error', 'Introdu o adresă de email validă (ex: nume@domeniu.com).');
                 valid = false;
             }
 
+            // Validare Parola
             if (password.length < 6) {
                 showError('register-password', 'register-password-error', 'Parola trebuie să aibă minim 6 caractere.');
                 valid = false;
@@ -224,11 +305,37 @@
             }
 
             if (valid) {
-                alert('Cont creat cu succes! (aici vei conecta backend-ul)');
+                try {
+                    const csrfToken = await getCsrfToken();
+
+                    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-XSRF-TOKEN': csrfToken
+                        },
+                        body: JSON.stringify({
+                            firstName,
+                            lastName,
+                            email,
+                            password
+                        })
+                    });
+
+                    if(!response.ok) {
+                        throw new Error(await getErrorMessage(response));
+                    }
+                    const result = await response.json();
+                    alert(result.message || 'Contul a fost creat cu succes.');
+                    switchTab('login');
+                } catch (error) {
+                    alert(error.message);
+                }
             }
         });
 
-        ['login-email', 'login-password', 'register-name', 'register-email', 'register-password'].forEach(function(id) {
+        ['login-email', 'login-password', 'register-first-name', 'register-last-name', 'register-email', 'register-password'].forEach(function(id) {
             document.getElementById(id).addEventListener('input', function() {
                 this.classList.remove('is-invalid');
                 const errorEl = document.getElementById(id + '-error');
