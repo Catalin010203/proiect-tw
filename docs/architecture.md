@@ -1,50 +1,48 @@
-
 # Arhitectura aplicatiei - Academic Events
 
-## 1. Descriere generala
+## 1. Arhitectura generala
 
-Aplicatia va utiliza o arhitectura pe trei niveluri, formata din frontend, backend si baza de date. Componentele vor comunica prin intermediul REST API.
+Aplicatia foloseste trei componente: frontend static, backend REST si baza de date MySQL.
 
-## 2. Frontend
+Frontendul si backendul ruleaza separat in dezvoltare. Browserul incarca paginile HTML, CSS si JavaScript, apoi comunica cu backendul prin cereri HTTP si date JSON.
 
-Frontendul va fi dezvoltat folosind HTML, CSS si JavaScript. Acesta va asigura interfata grafica si interactiunea utilizatorilor cu aplicatia.
+## 2. Componente
 
-Principalele functionalitati:
-- Afisarea evenimentelor disponibile.
-- Formulare pentru autentificare si inregistrare.
-- Inscrierea la evenimente.
-- Administrarea evenimentelor si participantilor.
+### Frontend
 
-## 3. Backend
+Codul frontend se afla in `front/`:
 
-Backendul va fi dezvoltat folosind Java si Spring Boot. Acesta va gestiona logica aplicatiei, prelucrarea datelor si comunicarea cu baza de date.
+- `front/html/` contine paginile aplicatiei.
+- `front/css/` contine stilurile.
+- `front/images/` contine imaginile.
 
-Componente principale:
-- Spring Boot pentru dezvoltarea REST API.
-- Spring Data JPA si Hibernate pentru accesul la date.
-- Spring Security pentru autentificare si autorizare.
-- Maven pentru gestionarea dependentelor.
+Pagina de autentificare trimite cereri pentru inregistrare si login. Formularul de creare a evenimentului cere salile disponibile si trimite evenimentul la backend. Pagina Events incarca evenimentele aprobate din API.
 
-## 4. Baza de date
+### Backend
 
-Se va utiliza MySQL pentru stocarea persistenta a informatiilor.
+Backendul Java Spring Boot se afla in `src/main/java/com/academicevents/` si este organizat pe responsabilitati:
 
-Principalele entitati vor fi:
-- User - informatii despre utilizatori si rolurile acestora.
-- Event - informatii despre evenimente.
-- Registration - inscrierile participantilor.
-- Agenda - programul evenimentelor.
-- Feedback - opiniile participantilor.
+- `controller` primeste cererile HTTP si returneaza raspunsuri JSON.
+- `dto` defineste datele primite si returnate de API.
+- `service` contine logica aplicatiei si validarile operationale.
+- `repository` acceseaza datele prin Spring Data JPA.
+- `model` contine entitatile persistate.
+- `security` si `config` configureaza autentificarea, autorizarea si securitatea.
 
-## 5. Comunicarea intre componente
+Hibernate si Spring Data JPA realizeaza persistenta in MySQL.
 
-Frontendul trimite cereri HTTP catre backend prin intermediul REST API. Backendul prelucreaza cererile, verifica datele 
-si interactioneaza cu baza de date MySQL. Rezultatele sunt returnate frontendului in format JSON si afisate utilizatorului.
+### Baza de date
 
-## 6. Securitate
+Baza de date folosita local este `academic_events`. In implementarea curenta sunt persistate conturile (`users`), salile (`rooms`) si evenimentele (`events`).
 
-Accesul la aplicatie va fi protejat prin autentificare si autorizare. In functie de rolul utilizatorului (Admin, Organizator sau Participant), vor fi disponibile functionalitati diferite.
+## 3. Diagrama componentelor
 
-## 7. Diagrama arhitecturii
-
-![Diagrama arhitecturii aplicatiei](diagrams/architecture.png)
+```mermaid
+flowchart LR
+    Browser[Browser] -->|HTML, CSS, JavaScript| Frontend[Frontend static<br/>front/]
+    Frontend -->|HTTP si JSON| Security[Spring Security]
+    Security --> Controllers[REST Controllers]
+    Controllers --> DTOs[DTO-uri si validari]
+    DTOs --> Services[Servicii]
+    Services --> Repositories[Spring Data JPA Repositories]
+    Repositories -->|Hibernate / JPA| Database[(MySQL<br/>academic_events)]
